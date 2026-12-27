@@ -8,6 +8,7 @@
   const opening = document.querySelector("#opening");
   const closing = document.querySelector("#closing");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isMobileViewport = window.innerWidth < 768;
   const glyphs = "abcdefghijklmnopqrstuvwxyz01@#%*=+:.";
   const palette = {
     seedCore: "#2B1608", seedMid: "#5C3317", seedRim: "#9C6214",
@@ -30,6 +31,7 @@
   const flowers = [];
   const points = [];
   const motes = [];
+  const blendedColors = new Map();
   let width = 0;
   let height = 0;
   let dpr = 1;
@@ -61,8 +63,12 @@
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   };
   const blend = (a, b, t) => {
-    const ca = hexRgb(a), cb = hexRgb(b);
-    return `rgb(${Math.round(mix(ca[0], cb[0], t))} ${Math.round(mix(ca[1], cb[1], t))} ${Math.round(mix(ca[2], cb[2], t))})`;
+    const key = `${a}:${b}:${t}`;
+    if (!blendedColors.has(key)) {
+      const ca = hexRgb(a), cb = hexRgb(b);
+      blendedColors.set(key, `rgb(${Math.round(mix(ca[0], cb[0], t))} ${Math.round(mix(ca[1], cb[1], t))} ${Math.round(mix(ca[2], cb[2], t))})`);
+    }
+    return blendedColors.get(key);
   };
   const addPoint = (x, y, z, color, size = 1, bloom = null, petal = null) => {
     points.push({ x, y, z, color, size, bloom, petal, phase: Math.random() * 6.28 });
@@ -71,7 +77,7 @@
   function makeFlower(index, x, y, z, size, tiltX, tiltY, bloomAt) {
     const flower = { index, x, y, z, size, tiltX, tiltY, bloomAt, petalIndices: [] };
     flowers.push(flower);
-    const count = index === 0 ? 320 : 110;
+    const count = isMobileViewport ? (index === 0 ? 120 : 36) : (index === 0 ? 320 : 110);
     for (let n = 0; n < count; n++) {
       const angle = n * 2.399963229728653;
       const radius = Math.sqrt(n / count) * 0.79;
@@ -82,16 +88,25 @@
       addPoint(Math.cos(angle) * radius, Math.sin(angle) * radius, .055 * Math.sin(angle * 2), color, .8 + Math.random() * .28, flower);
     }
     const rings = [
-      { count: index === 0 ? 34 : 24, length: index === 0 ? 1.4 : 1.45, width: .30, lift: .17 },
-      { count: index === 0 ? 27 : 19, length: index === 0 ? 1.2 : 1.15, width: .34, lift: .08 },
-      { count: index === 0 ? 21 : 0, length: 1, width: .35, lift: .02 },
+      {
+        count: isMobileViewport ? (index === 0 ? 12 : 8) : (index === 0 ? 34 : 24),
+        length: index === 0 ? 1.4 : 1.45, width: .30, lift: .17,
+      },
+      {
+        count: isMobileViewport ? (index === 0 ? 10 : 6) : (index === 0 ? 27 : 19),
+        length: index === 0 ? 1.2 : 1.15, width: .34, lift: .08,
+      },
+      {
+        count: isMobileViewport ? (index === 0 ? 8 : 0) : (index === 0 ? 21 : 0),
+        length: 1, width: .35, lift: .02,
+      },
     ];
     rings.forEach((ring, ringIndex) => {
       for (let p = 0; p < ring.count; p++) {
         const baseAngle = (p / ring.count) * Math.PI * 2 + ringIndex * .13;
         const petalId = flower.petalIndices.length;
         flower.petalIndices.push({ angle: baseAngle, ring, ringIndex, petalId });
-        const steps = 8;
+        const steps = isMobileViewport ? 3 : 8;
         for (let u = 0; u <= steps; u++) {
           const t = u / steps;
           const endWidth = Math.sin(Math.PI * Math.pow(t, .82)) * ring.width;
@@ -118,8 +133,9 @@
   }
 
   function makeLine(a, b, steps, colorA, colorB, size = .85, zOffset = 0) {
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
+    const lineSteps = isMobileViewport ? Math.max(4, Math.round(steps * .38)) : steps;
+    for (let i = 0; i <= lineSteps; i++) {
+      const t = i / lineSteps;
       const wobble = Math.sin(t * Math.PI * 2 + a[0]) * .025;
       addPoint(mix(a[0], b[0], t) + wobble, mix(a[1], b[1], t), mix(a[2], b[2], t) + zOffset,
         blend(colorA, colorB, t), size);
@@ -127,12 +143,15 @@
   }
 
   function makeLeaf(x, y, z, angle, length, widthLeaf) {
-    for (let i = 0; i <= 21; i++) {
-      const t = i / 21;
+    const leafSteps = isMobileViewport ? 10 : 21;
+    const leafSides = isMobileViewport ? [-2, -1, 0, 1, 2] : [-3, -2, -1, 0, 1, 2, 3];
+    const maxSide = isMobileViewport ? 2 : 3;
+    for (let i = 0; i <= leafSteps; i++) {
+      const t = i / leafSteps;
       const half = Math.sin(Math.PI * t) * widthLeaf;
-      for (let j = -3; j <= 3; j++) {
-        const side = j / 3;
-        const serration = (Math.abs(j) === 3 ? Math.sin(i * 2.2) * .055 : 0);
+      for (const j of leafSides) {
+        const side = j / maxSide;
+        const serration = (Math.abs(j) === maxSide ? Math.sin(i * 2.2) * .055 : 0);
         const longitudinal = t * length;
         const lateral = side * (half + serration);
         const px = x + Math.cos(angle) * longitudinal - Math.sin(angle) * lateral;
@@ -169,13 +188,14 @@
     makeLeaf(.05, 2.52, -.11, -.95, .76, .23);
 
     const coneTop = 1.05, coneBottom = 3.18, coneHeight = coneBottom - coneTop;
-    for (let row = 0; row <= 35; row++) {
-      const t = row / 35;
+    const coneRows = isMobileViewport ? 12 : 35;
+    const conePleats = isMobileViewport ? 23 : 54;
+    for (let row = 0; row <= coneRows; row++) {
+      const t = row / coneRows;
       const y = coneTop + coneHeight * t;
       const radius = .22 + 1.64 * t;
-      const pleats = 54;
-      for (let col = 0; col <= pleats; col++) {
-        const a = col / pleats * Math.PI * 2;
+      for (let col = 0; col <= conePleats; col++) {
+        const a = col / conePleats * Math.PI * 2;
         const fold = Math.cos(a * 12) * .055;
         const x = Math.cos(a) * (radius + fold);
         const z = Math.sin(a) * (radius + fold) * .48 + .05;
@@ -183,22 +203,25 @@
         if (row % 2 === 0 || col % 3 === 0) addPoint(x, y, z, c, .76);
       }
     }
-    for (let i = 0; i < 36; i++) {
-      const a = i / 36 * Math.PI * 2;
+    const pleatLines = isMobileViewport ? 12 : 36;
+    for (let i = 0; i < pleatLines; i++) {
+      const a = i / pleatLines * Math.PI * 2;
       makeLine([Math.cos(a) * .23, 1.14, Math.sin(a) * .12],
-        [Math.cos(a) * 1.85, 3.16, Math.sin(a) * .9], 18, palette.wrapHi, palette.wrapLo, .64);
+        [Math.cos(a) * 1.85, 3.16, Math.sin(a) * .9], isMobileViewport ? 7 : 18, palette.wrapHi, palette.wrapLo, .64);
     }
 
     // Ribbon knot, paired loops, and tapering tails.
-    for (let i = 0; i < 65; i++) {
-      const t = i / 64;
+    const knotPoints = isMobileViewport ? 28 : 65;
+    for (let i = 0; i < knotPoints; i++) {
+      const t = i / (knotPoints - 1);
       const a = t * Math.PI * 2;
       const r = .11 + Math.sin(t * Math.PI * 18) * .018;
       addPoint(Math.cos(a) * r, 2.13 + Math.sin(a) * r * .8, .91, blend(palette.ribbonShade, palette.ribbonCream, t), 1.15);
     }
     for (const sign of [-1, 1]) {
-      for (let i = 0; i <= 48; i++) {
-        const t = i / 48;
+      const loopPoints = isMobileViewport ? 16 : 48;
+      for (let i = 0; i <= loopPoints; i++) {
+        const t = i / loopPoints;
         const a = t * Math.PI * 2;
         const x = sign * (.16 + Math.sin(a) * .58 * Math.sin(Math.PI * t));
         const y = 2.14 + Math.cos(a) * .32 * Math.sin(Math.PI * t);
@@ -212,19 +235,22 @@
     // String and small perforated gift tag.
     makeLine([.02, 2.13, .99], [.24, 2.67, 1.02], 22, palette.ribbonShade, palette.ribbonCream, .75);
     const tagPointStart = points.length;
-    for (let row = 0; row <= 16; row++) {
-      for (let col = 0; col <= 14; col++) {
-        const x = .24 + (col / 14 - .5) * .76;
-        const y = 2.67 + row / 16 * .72;
-        const edge = row === 0 || row === 16 || col === 0 || col === 14;
+    const tagRows = isMobileViewport ? 10 : 16;
+    const tagCols = isMobileViewport ? 10 : 14;
+    for (let row = 0; row <= tagRows; row++) {
+      for (let col = 0; col <= tagCols; col++) {
+        const x = .24 + (col / tagCols - .5) * .76;
+        const y = 2.67 + row / tagRows * .72;
+        const edge = row === 0 || row === tagRows || col === 0 || col === tagCols;
         if (edge || (row + col) % 2 === 0) {
           addPoint(x, y, 1.04 + Math.sin(col * .2) * .01,
             edge ? palette.ribbonCream : palette.ribbonShade, edge ? .94 : .62);
         }
       }
     }
-    for (let i = 0; i < 36; i++) {
-      const t = (i + .5) / 36;
+    const tagLabelPoints = isMobileViewport ? 18 : 36;
+    for (let i = 0; i < tagLabelPoints; i++) {
+      const t = (i + .5) / tagLabelPoints;
       addPoint(.24 + (t - .5) * .5, 3.04 + Math.sin(t * Math.PI * 7) * .018, 1.055,
         palette.ribbonCream, .7);
     }
@@ -232,7 +258,8 @@
   }
 
   function createMotes() {
-    for (let i = 0; i < 62; i++) {
+    const moteCount = isMobileViewport ? 10 : 62;
+    for (let i = 0; i < moteCount; i++) {
       motes.push({
         x: (Math.random() - .5) * 8,
         y: (Math.random() - .5) * 10,
@@ -249,7 +276,7 @@
   function resize() {
     width = window.innerWidth;
     height = window.innerHeight;
-    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -282,7 +309,7 @@
   }
 
   function render(time) {
-    const frameInterval = width < 600 ? 1000 / 30 : 1000 / 45;
+    const frameInterval = 1000 / 60;
     if (time - lastFrame < frameInterval) {
       requestAnimationFrame(render);
       return;
@@ -359,8 +386,9 @@
 
     // Intro particles converge toward the first bloom before settling into the reveal.
     if (elapsed < 2800) {
-      for (let i = 0; i < 46; i++) {
-        const p = (i * 17) % 46;
+      const introCount = isMobileViewport ? 18 : 46;
+      for (let i = 0; i < introCount; i++) {
+        const p = (i * 17) % introCount;
         const angle = p * 2.399;
         const distance = 4.7 * (1 - ease(elapsed / 2700));
         const x = Math.cos(angle + time * .0001) * distance;
@@ -381,17 +409,30 @@
     drawn.sort((a, b) => b.depth - a.depth);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    const sizeBatches = new Map();
     for (const p of drawn) {
       const alpha = p.opacity * clamp(7 / p.depth, .25, 1);
-      const fontSize = clamp((scale * .105 + p.size * .24) * p.perspective, 2.5, 8);
-      ctx.fillStyle = p.color;
-      ctx.globalAlpha = alpha;
+      const fontSize = Math.round(clamp((scale * .105 + p.size * .24) * p.perspective, 2.5, 8) * 2) / 2;
+      if (!sizeBatches.has(fontSize)) sizeBatches.set(fontSize, { points: [], glow: [] });
+      const batch = sizeBatches.get(fontSize);
+      const drawable = { ...p, alpha };
+      batch.points.push(drawable);
+      if (p.glow) batch.glow.push(drawable);
+    }
+    for (const [fontSize, batch] of sizeBatches) {
       ctx.font = `${fontSize}px monospace`;
-      ctx.fillText(p.char, p.x, p.y);
-      if (p.glow) {
-        ctx.globalAlpha = alpha * .12;
-        ctx.font = `${fontSize * 1.5}px monospace`;
+      for (const p of batch.points) {
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.alpha;
         ctx.fillText(p.char, p.x, p.y);
+      }
+      if (batch.glow.length) {
+        ctx.font = `${fontSize * 1.5}px monospace`;
+        for (const p of batch.glow) {
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = p.alpha * .12;
+          ctx.fillText(p.char, p.x, p.y);
+        }
       }
     }
     ctx.globalAlpha = 1;
