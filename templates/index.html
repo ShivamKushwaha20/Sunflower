@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <meta name="description" content="A little bouquet that blooms forever.">
+    <title>A little bouquet for you</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <main class="scene" data-theme="{{ settings.theme }}">
+      <canvas id="bouquet" aria-label="An animated sunflower bouquet made of glowing ASCII characters"></canvas>
+      <header class="caption caption-top" aria-live="polite">
+        <p id="opening" data-copy="{{ settings.opening_text }}"></p>
+      </header>
+      <footer class="caption caption-bottom" aria-live="polite">
+        <p id="closing" data-copy="{{ settings.closing_text }}"></p>
+        <span class="gesture-hint">drag to turn <i aria-hidden="true">·</i> pinch to explore</span>
+      </footer>
+      <button class="replay" id="replay" type="button" aria-label="Replay the bouquet bloom">
+        <span aria-hidden="true">↻</span> replay
+      </button>
+      <span class="sr-only" id="recipient" data-name="{{ settings.recipient_name }}"></span>
+    </main>
+    <script defer src="{{ url_for('static', filename='bouquet.js') }}"></script>
+  </body>
+</html>
